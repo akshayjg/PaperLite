@@ -101,6 +101,58 @@ pub fn attach(child: isize, monitor: Rect) -> Result<(), String> {
     Ok(())
 }
 
+/// `background_type` is HKCU\...\Explorer\Wallpapers\BackgroundType: 0 picture, 1 solid colour,
+/// 2 slideshow, 3 Spotlight. Only a fixed picture is safe to re-apply unchanged.
+pub fn should_reapply_wallpaper(background_type: Option<u32>, wallpaper_path: &str) -> bool {
+    matches!(background_type, None | Some(0)) && !wallpaper_path.is_empty()
+}
+
+fn background_type() -> Option<u32> {
+    use windows::Win32::System::Registry::{HKEY_CURRENT_USER, RRF_RT_REG_DWORD, RegGetValueW};
+    let mut v: u32 = 0;
+    let mut size = size_of::<u32>() as u32;
+    let r = unsafe {
+        RegGetValueW(
+            HKEY_CURRENT_USER,
+            w!(r"Software\Microsoft\Windows\CurrentVersion\Explorer\Wallpapers"),
+            w!("BackgroundType"),
+            RRF_RT_REG_DWORD,
+            None,
+            Some(&mut v as *mut u32 as *mut _),
+            Some(&mut size),
+        )
+    };
+    r.is_ok().then_some(v)
+}
+
+/// Makes Explorer repaint the normal wallpaper after our windows are gone, without changing the
+/// user's wallpaper setting (a fixed picture is re-applied as the same path).
+pub fn refresh_desktop() {
+    use windows::Win32::Graphics::Gdi::{RDW_ALLCHILDREN, RDW_ERASE, RDW_INVALIDATE, RDW_UPDATENOW, RedrawWindow};
+    unsafe extern "system" fn redraw_workerw(top: HWND, _: LPARAM) -> BOOL {
+        let mut class = [0u16; 16];
+        let n = unsafe { GetClassNameW(top, &mut class) } as usize;
+        if String::from_utf16_lossy(&class[..n]) == "WorkerW" {
+            let _ = unsafe { RedrawWindow(Some(top), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW) };
+        }
+        true.into()
+    }
+    unsafe {
+        if let Ok(progman) = FindWindowW(w!("Progman"), None) {
+            let _ = RedrawWindow(Some(progman), None, None, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN | RDW_UPDATENOW);
+        }
+        let _ = EnumWindows(Some(redraw_workerw), LPARAM(0));
+
+        let mut buf = [0u16; 260];
+        let got = SystemParametersInfoW(SPI_GETDESKWALLPAPER, buf.len() as u32, Some(buf.as_mut_ptr() as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
+        let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
+        let path = String::from_utf16_lossy(&buf[..len]);
+        if got.is_ok() && should_reapply_wallpaper(background_type(), &path) {
+            let _ = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(buf.as_mut_ptr() as *mut _), SPIF_SENDCHANGE);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -108,6 +160,16 @@ mod tests {
     const PROGMAN: isize = 10;
     const DEFVIEW: isize = 20;
     const WORKERW: isize = 30;
+
+    #[test]
+    fn reapply_only_for_a_fixed_picture() {
+        assert!(should_reapply_wallpaper(Some(0), "C:\\w.jpg"));
+        assert!(should_reapply_wallpaper(None, "C:\\w.jpg"));
+        assert!(!should_reapply_wallpaper(Some(0), ""));
+        assert!(!should_reapply_wallpaper(Some(1), "C:\\w.jpg")); // solid colour
+        assert!(!should_reapply_wallpaper(Some(2), "C:\\w.jpg")); // slideshow
+        assert!(!should_reapply_wallpaper(Some(3), "C:\\w.jpg")); // Spotlight
+    }
 
     #[test]
     fn new_layout_parents_to_progman_below_icons() {

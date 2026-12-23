@@ -9,6 +9,12 @@ pub const PREFIX: &str = "wallpaper-";
 /// because all webviews share one WebView2 environment.
 const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion";
 
+/// Labels are `wallpaper-{monitor}-{generation}`: a fresh generation per rebuild, because
+/// destroy() is asynchronous and the old label would still be taken.
+pub fn monitor_index(label: &str) -> Option<usize> {
+    label.strip_prefix(PREFIX)?.split('-').next()?.parse().ok()
+}
+
 pub fn destroy_all(app: &AppHandle) {
     for (label, w) in app.webview_windows() {
         if label.starts_with(PREFIX) {
@@ -17,8 +23,23 @@ pub fn destroy_all(app: &AppHandle) {
     }
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn monitor_index_from_label() {
+        assert_eq!(monitor_index("wallpaper-0-1"), Some(0));
+        assert_eq!(monitor_index("wallpaper-2-17"), Some(2));
+        assert_eq!(monitor_index("main"), None);
+        assert_eq!(monitor_index("wallpaper-x-1"), None);
+    }
+}
+
 /// Recreates one wallpaper window per monitor and attaches each behind the desktop icons.
 pub fn rebuild(app: &AppHandle) {
+    static GENERATION: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let generation = GENERATION.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
     destroy_all(app);
     let monitors = monitors::list();
     {
@@ -28,7 +49,7 @@ pub fn rebuild(app: &AppHandle) {
         s.monitors = monitors.clone();
     }
     for (i, m) in monitors.into_iter().enumerate() {
-        let built = WebviewWindowBuilder::new(app, format!("{PREFIX}{i}"), WebviewUrl::App("wallpaper.html".into()))
+        let built = WebviewWindowBuilder::new(app, format!("{PREFIX}{i}-{generation}"),WebviewUrl::App("wallpaper.html".into()))
             .title("PaperLite wallpaper")
             .decorations(false)
             .skip_taskbar(true)
