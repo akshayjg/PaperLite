@@ -27,4 +27,4 @@ dist-ssr
 .superpowers/
 
 # local cargo config (MinGW target-dir workaround)
-src-tauri/.cargo/
+/.cargo/
