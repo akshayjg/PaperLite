@@ -1,3 +1,4 @@
+mod commands;
 mod desktop;
 mod geometry;
 mod monitors;
@@ -42,6 +43,8 @@ pub fn run() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_store::Builder::default().build())
+        .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             let settings = settings::load(app.handle());
             let error = settings::resolve(&settings).err().map(|e| e.to_string());
@@ -54,7 +57,13 @@ pub fn run() {
             sysevents::start(move |e| on_sys_event(&handle, e));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![wallpapers::wallpaper_init])
+        .invoke_handler(tauri::generate_handler![
+            wallpapers::wallpaper_init,
+            commands::get_status,
+            commands::prepare_wallpaper,
+            commands::set_wallpaper,
+            commands::update_settings,
+        ])
         .on_window_event(|window, event| {
             // TEMP (replaced in Task 9): closing settings quits.
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
