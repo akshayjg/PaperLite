@@ -1,0 +1,43 @@
+use crate::{desktop, wallpapers};
+use std::time::Duration;
+use tauri::AppHandle;
+use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
+use tauri_plugin_updater::UpdaterExt;
+
+/// Checks 30 s after launch, then every 24 h. Failures (e.g. offline) are only logged.
+pub fn start(app: AppHandle) {
+    tauri::async_runtime::spawn(async move {
+        tokio::time::sleep(Duration::from_secs(30)).await;
+        loop {
+            if let Err(e) = check(&app).await {
+                eprintln!("[updater] {e}");
+            }
+            tokio::time::sleep(Duration::from_secs(24 * 60 * 60)).await;
+        }
+    });
+}
+
+async fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(update) = app.updater()?.check().await? else { return Ok(()) };
+
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.dialog()
+        .message(format!("PaperLite {} is available. Install and restart now?", update.version))
+        .title("Update available")
+        .buttons(MessageDialogButtons::OkCancelCustom("Install".into(), "Later".into()))
+        .show(move |install| {
+            let _ = tx.send(install);
+        });
+    if !rx.await.unwrap_or(false) {
+        return Ok(());
+    }
+
+    // The installer replaces the exe, so leave a clean desktop first.
+    wallpapers::destroy_all(app);
+    desktop::refresh_desktop();
+    if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
+        wallpapers::refresh(app); // put the wallpaper back if the update failed
+        return Err(e.into());
+    }
+    app.restart();
+}

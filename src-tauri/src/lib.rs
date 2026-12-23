@@ -8,6 +8,7 @@ mod settings;
 mod state;
 mod sysevents;
 mod tray;
+mod updater;
 mod wallpapers;
 
 use std::sync::Mutex;
@@ -56,6 +57,7 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_settings(app)))
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
         .setup(|app| {
             let settings = settings::load(app.handle());
@@ -73,6 +75,7 @@ pub fn run() {
             let handle = app.handle().clone();
             sysevents::start(move |e| on_sys_event(&handle, e));
             occlusion_win::start(app.handle().clone());
+            updater::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
