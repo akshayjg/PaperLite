@@ -89,6 +89,13 @@ pub fn broadcast(app: &AppHandle) {
     }
 }
 
+/// SPIKE: sends one payload to every current wallpaper window.
+pub fn emit_to_current<S: Serialize + Clone>(app: &AppHandle, event: &str, payload: S) {
+    for (label, _) in current_windows(app) {
+        let _ = app.emit_to(label.as_str(), event, payload.clone());
+    }
+}
+
 /// Brings windows in line with the settings: rebuild if the set of windows is wrong, else broadcast.
 pub fn refresh(app: &AppHandle) {
     let _guard = REBUILD.lock().unwrap();

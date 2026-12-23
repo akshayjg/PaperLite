@@ -2,9 +2,13 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { applyState } from "./media";
 import type { WallpaperState } from "./types";
+import { setWidgetsPaused } from "./widgets";
 
 const root = document.getElementById("root")!;
-const apply = (s: WallpaperState) => applyState(root, s, convertFileSrc);
+const apply = (s: WallpaperState) => {
+  applyState(root, s, convertFileSrc);
+  setWidgetsPaused(s.paused);
+};
 
 // No WebView menu on the desktop (inline handlers in wallpaper.html would be blocked by the CSP).
 document.addEventListener("contextmenu", (e) => e.preventDefault());
