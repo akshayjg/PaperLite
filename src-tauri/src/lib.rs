@@ -2,6 +2,7 @@ mod commands;
 mod desktop;
 mod geometry;
 mod monitors;
+mod occlusion;
 mod settings;
 mod state;
 mod sysevents;
