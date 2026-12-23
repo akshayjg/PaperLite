@@ -1,7 +1,10 @@
-// Temporary Task 3 test page: proves the window sits behind the desktop icons.
-document.getElementById("root")!.style.background = "linear-gradient(135deg, #1e3a8a, #9333ea, #f97316)";
-const label = document.createElement("h1");
-label.textContent = "PaperLite test";
-label.style.cssText = "color:white;font:700 64px system-ui;position:fixed;bottom:80px;right:80px;margin:0";
-document.body.append(label);
-export {};
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { listen } from "@tauri-apps/api/event";
+import { applyState } from "./media";
+import type { WallpaperState } from "./types";
+
+const root = document.getElementById("root")!;
+const apply = (s: WallpaperState) => applyState(root, s, convertFileSrc);
+
+invoke<WallpaperState>("wallpaper_init").then(apply);
+listen<WallpaperState>("wallpaper:state", (e) => apply(e.payload));

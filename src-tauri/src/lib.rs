@@ -45,12 +45,16 @@ pub fn run() {
         .setup(|app| {
             let settings = settings::load(app.handle());
             let error = settings::resolve(&settings).err().map(|e| e.to_string());
+            if let (None, Some(path)) = (&error, &settings.wallpaper_path) {
+                let _ = app.asset_protocol_scope().allow_file(path);
+            }
             app.manage(Mutex::new(state::AppState { settings, error, ..Default::default() }));
-            wallpapers::rebuild(app.handle());
+            wallpapers::refresh(app.handle());
             let handle = app.handle().clone();
             sysevents::start(move |e| on_sys_event(&handle, e));
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![wallpapers::wallpaper_init])
         .on_window_event(|window, event| {
             // TEMP (replaced in Task 9): closing settings quits.
             if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
