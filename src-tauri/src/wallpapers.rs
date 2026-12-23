@@ -103,6 +103,7 @@ mod tests {
             monitors: vec![Monitor { rect: r, primary: true }, Monitor { rect: r, primary: false }],
             manual_pause: false,
             paused: vec![false, false],
+            ..Default::default()
         }
     }
 
@@ -205,4 +206,5 @@ pub fn rebuild(app: &AppHandle) {
             }
         });
     }
+    crate::occlusion_win::tick(); // new windows start unpaused; re-check right away
 }

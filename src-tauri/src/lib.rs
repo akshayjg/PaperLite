@@ -3,6 +3,7 @@ mod desktop;
 mod geometry;
 mod monitors;
 mod occlusion;
+mod occlusion_win;
 mod settings;
 mod state;
 mod sysevents;
@@ -28,9 +29,16 @@ fn rebuild_debounced(app: &AppHandle) {
 }
 
 fn on_sys_event(app: &AppHandle, e: SysEvent) {
+    let set_sys = |f: &dyn Fn(&mut state::AppState)| {
+        f(&mut app.state::<Mutex<state::AppState>>().lock().unwrap());
+        occlusion_win::tick();
+    };
     match e {
         SysEvent::ExplorerRestarted | SysEvent::DisplayChanged => rebuild_debounced(app),
-        other => eprintln!("[sysevents] {other:?}"), // consumed by auto-pause (Task 8)
+        SysEvent::Locked(b) => set_sys(&|s| s.sys.locked = b),
+        SysEvent::DisplayOn(b) => set_sys(&|s| s.sys.display_off = !b),
+        // Re-send state: applyState calls play() on unpaused videos, restarting any frozen by sleep.
+        SysEvent::Resumed => wallpapers::broadcast(app),
     }
 }
 
@@ -56,6 +64,7 @@ pub fn run() {
             wallpapers::refresh(app.handle());
             let handle = app.handle().clone();
             sysevents::start(move |e| on_sys_event(&handle, e));
+            occlusion_win::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
