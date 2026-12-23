@@ -1,4 +1,4 @@
-use crate::{desktop, wallpapers};
+use crate::{desktop, occlusion_win, wallpapers};
 use std::time::Duration;
 use tauri::AppHandle;
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
@@ -9,6 +9,10 @@ pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(30)).await;
         loop {
+            // Don't pop a dialog over an exclusive full-screen game or a presentation.
+            while occlusion_win::fullscreen_app() {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            }
             if let Err(e) = check(&app).await {
                 eprintln!("[updater] {e}");
             }
@@ -32,11 +36,13 @@ async fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
 
+    // Download while the wallpaper keeps playing; a slow or failed download leaves it untouched.
+    let bytes = update.download(|_, _| {}, || {}).await?;
     // The installer replaces the exe, so leave a clean desktop first.
     if wallpapers::destroy_all(app) > 0 {
         desktop::refresh_desktop();
     }
-    if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
+    if let Err(e) = update.install(bytes) {
         wallpapers::refresh(app); // put the wallpaper back if the update failed
         return Err(e.into());
     }

@@ -55,12 +55,16 @@ getCurrentWebview().onDragDropEvent((e) => {
   if (p.type === "drop" && p.paths.length) void apply(p.paths[0]);
 });
 
-fit.addEventListener("change", async () => {
-  render(await invoke<AppStatus>("update_settings", { fit: fit.value as Fit }));
-});
-muted.addEventListener("change", async () => {
-  render(await invoke<AppStatus>("update_settings", { muted: muted.checked }));
-});
+async function updateSettings(change: { fit?: Fit; muted?: boolean }) {
+  try {
+    render(await invoke<AppStatus>("update_settings", change));
+  } catch (e) {
+    showError(e instanceof Error ? e.message : String(e));
+  }
+}
+
+fit.addEventListener("change", () => updateSettings({ fit: fit.value as Fit }));
+muted.addEventListener("change", () => updateSettings({ muted: muted.checked }));
 autostart.addEventListener("change", async () => {
   try {
     await (autostart.checked ? enable() : disable());

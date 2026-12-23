@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-media-failed"
+description = "Enables the media_failed command without any pre-configured scope."
+commands.allow = ["media_failed"]
+
+[[permission]]
+identifier = "deny-media-failed"
+description = "Denies the media_failed command without any pre-configured scope."
+commands.deny = ["media_failed"]

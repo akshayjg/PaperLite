@@ -66,6 +66,12 @@ pub fn attach_retry_delay(failures: u32) -> Option<Duration> {
     (failures <= 5).then_some(Duration::from_secs(2))
 }
 
+/// After a display event: rebuild (restarting the video) only if Explorer restarted or the
+/// monitors changed. A taskbar move changes only the work area, which the windows don't use.
+pub fn needs_rebuild(explorer_restarted: bool, stored: &[crate::monitors::Monitor], current: &[crate::monitors::Monitor]) -> bool {
+    explorer_restarted || stored != current
+}
+
 fn current_windows(app: &AppHandle) -> Vec<(String, WebviewWindow)> {
     let generation = GENERATION.load(Ordering::SeqCst);
     app.webview_windows().into_iter().filter(|(l, _)| label_generation(l) == Some(generation)).collect()
@@ -139,15 +145,44 @@ fn on_attach_failed(app: &AppHandle) {
         }
         None => {
             ATTACH_FAILURES.store(0, Ordering::SeqCst); // a later user action starts a fresh cycle
-            let status = {
-                let state = app.state::<Mutex<AppState>>();
-                let mut s = state.lock().unwrap();
-                s.error = Some(ATTACH_FAILED.into());
-                crate::commands::AppStatus { settings: s.settings.clone(), error: s.error.clone() }
-            };
-            let _ = app.emit_to("main", "settings:changed", &status);
+            report_error(app, ATTACH_FAILED.into());
             let _ = destroy_all(app);
         }
+    }
+}
+
+/// Stores `error` and tells the settings window.
+fn report_error(app: &AppHandle, error: String) {
+    let status = {
+        let state = app.state::<Mutex<AppState>>();
+        let mut s = state.lock().unwrap();
+        s.error = Some(error);
+        crate::commands::AppStatus { settings: s.settings.clone(), error: s.error.clone() }
+    };
+    let _ = app.emit_to("main", "settings:changed", &status);
+}
+
+/// The error to show after a wallpaper page reports a media error, if the file is now gone
+/// (deleted, USB unplugged). None if already reported or the file is still there.
+pub fn media_failure(settings: &settings::Settings, already_errored: bool) -> Option<String> {
+    if already_errored {
+        return None;
+    }
+    settings::resolve(settings).err().map(|e| e.to_string())
+}
+
+/// Called by a wallpaper page when its <video>/<img> fires `error` at runtime.
+#[tauri::command]
+pub async fn media_failed(app: AppHandle) {
+    let (settings, errored) = {
+        let state = app.state::<Mutex<AppState>>();
+        let s = state.lock().unwrap();
+        (s.settings.clone(), s.error.is_some())
+    };
+    // The disk check runs without the lock (a slow network path must not freeze the UI).
+    if let Some(error) = media_failure(&settings, errored) {
+        report_error(&app, error);
+        refresh(&app); // the error makes the wallpaper inactive: removes the windows
     }
 }
 
@@ -233,6 +268,38 @@ mod tests {
             assert_eq!(attach_retry_delay(failures), Some(std::time::Duration::from_secs(2)), "{failures}");
         }
         assert_eq!(attach_retry_delay(6), None);
+    }
+
+    // Deferred fix 1: a taskbar move leaves the monitors as they were; don't restart the video.
+    #[test]
+    fn rebuild_only_when_monitors_change_or_explorer_restarted() {
+        let s = app_state(true);
+        let same = s.monitors.clone();
+        assert!(!needs_rebuild(false, &s.monitors, &same));
+        assert!(needs_rebuild(true, &s.monitors, &same));
+        assert!(needs_rebuild(false, &s.monitors, &same[..1]));
+        let mut moved = same.clone();
+        moved[1].rect.right = 20;
+        assert!(needs_rebuild(false, &s.monitors, &moved));
+    }
+
+    // Deferred fix 6: file deleted or USB unplugged while playing.
+    #[test]
+    fn media_failure_sets_error_when_file_is_gone() {
+        let mut s = app_state(true);
+        s.settings.wallpaper_path = Some("Z:/definitely/missing.mp4".into());
+        assert_eq!(media_failure(&s.settings, false).as_deref(), Some("Wallpaper file not found: Z:/definitely/missing.mp4"));
+        assert_eq!(media_failure(&s.settings, true), None, "already reported: no second notification");
+    }
+
+    #[test]
+    fn media_failure_ignored_when_file_still_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.mp4");
+        std::fs::write(&path, b"x").unwrap();
+        let mut s = app_state(true);
+        s.settings.wallpaper_path = Some(path.display().to_string());
+        assert_eq!(media_failure(&s.settings, false), None);
     }
 
     #[test]

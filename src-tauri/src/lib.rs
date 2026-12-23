@@ -12,19 +12,30 @@ mod updater;
 mod wallpapers;
 
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::Duration;
 use sysevents::SysEvent;
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 
-/// Rebuilds the wallpaper windows once things settle (display changes arrive in bursts).
-fn rebuild_debounced(app: &AppHandle) {
+/// Rebuilds the wallpaper windows once things settle (display changes arrive in bursts),
+/// but only if Explorer restarted or the monitors changed.
+fn rebuild_debounced(app: &AppHandle, explorer_restarted: bool) {
     static GEN: AtomicU64 = AtomicU64::new(0);
+    // Sticky across the burst, so a later DisplayChanged can't hide an Explorer restart.
+    static EXPLORER: AtomicBool = AtomicBool::new(false);
+    if explorer_restarted {
+        EXPLORER.store(true, Ordering::SeqCst);
+    }
     let mine = GEN.fetch_add(1, Ordering::SeqCst) + 1;
     let app = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(Duration::from_millis(500));
-        if GEN.load(Ordering::SeqCst) == mine {
+        if GEN.load(Ordering::SeqCst) != mine {
+            return;
+        }
+        let explorer = EXPLORER.swap(false, Ordering::SeqCst);
+        let stored = app.state::<Mutex<state::AppState>>().lock().unwrap().monitors.clone();
+        if wallpapers::needs_rebuild(explorer, &stored, &monitors::list()) {
             wallpapers::rebuild(&app);
         }
     });
@@ -36,7 +47,8 @@ fn on_sys_event(app: &AppHandle, e: SysEvent) {
         occlusion_win::tick();
     };
     match e {
-        SysEvent::ExplorerRestarted | SysEvent::DisplayChanged => rebuild_debounced(app),
+        SysEvent::ExplorerRestarted => rebuild_debounced(app, true),
+        SysEvent::DisplayChanged => rebuild_debounced(app, false),
         SysEvent::Locked(b) => set_sys(&|s| s.sys.locked = b),
         SysEvent::DisplayOn(b) => set_sys(&|s| s.sys.display_off = !b),
         // Re-send state: applyState calls play() on unpaused videos, restarting any frozen by sleep.
@@ -80,6 +92,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             wallpapers::wallpaper_init,
+            wallpapers::media_failed,
             commands::get_status,
             commands::prepare_wallpaper,
             commands::set_wallpaper,

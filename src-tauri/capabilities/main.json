@@ -7,6 +7,10 @@
   ],
   "permissions": [
     "core:default",
+    "allow-get-status",
+    "allow-prepare-wallpaper",
+    "allow-set-wallpaper",
+    "allow-update-settings",
     "dialog:allow-open",
     "autostart:allow-enable",
     "autostart:allow-disable",
