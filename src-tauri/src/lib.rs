@@ -7,6 +7,7 @@ mod occlusion_win;
 mod settings;
 mod state;
 mod sysevents;
+mod tray;
 mod wallpapers;
 
 use std::sync::Mutex;
@@ -51,6 +52,8 @@ pub fn run() {
     }));
 
     tauri::Builder::default()
+        // Must be first: a second launch just opens the running instance's settings.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| tray::show_settings(app)))
         .plugin(tauri_plugin_store::Builder::default().build())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_autostart::init(tauri_plugin_autostart::MacosLauncher::LaunchAgent, None))
@@ -60,7 +63,12 @@ pub fn run() {
             if let (None, Some(path)) = (&error, &settings.wallpaper_path) {
                 let _ = app.asset_protocol_scope().allow_file(path);
             }
+            let first_run_or_broken = settings.wallpaper_path.is_none() || error.is_some();
             app.manage(Mutex::new(state::AppState { settings, error, ..Default::default() }));
+            tray::create(app.handle())?;
+            if first_run_or_broken {
+                tray::show_settings(app.handle());
+            }
             wallpapers::refresh(app.handle());
             let handle = app.handle().clone();
             sysevents::start(move |e| on_sys_event(&handle, e));
@@ -75,9 +83,12 @@ pub fn run() {
             commands::update_settings,
         ])
         .on_window_event(|window, event| {
-            // TEMP (replaced in Task 9): closing settings quits.
-            if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
-                window.app_handle().exit(0);
+            // Closing settings only hides it; the wallpaper keeps running (Quit is in the tray).
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if window.label() == "main" {
+                    api.prevent_close();
+                    let _ = window.hide();
+                }
             }
         })
         .build(tauri::generate_context!())

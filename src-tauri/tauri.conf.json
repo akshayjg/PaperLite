@@ -17,7 +17,8 @@
         "title": "PaperLite",
         "width": 720,
         "height": 560,
-        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion"
+        "additionalBrowserArgs": "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion",
+        "visible": false
       }
     ],
     "security": {
