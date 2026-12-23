@@ -49,6 +49,23 @@ Release builds sign the update files, so set `TAURI_SIGNING_PRIVATE_KEY` and
 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` first. To build an installer without them, run:
 `npm run tauri build -- --config "{\"bundle\":{\"createUpdaterArtifacts\":false}}"`.
 
+## Releasing
+
+One-time setup:
+
+1. `npm run tauri signer generate -- -w %USERPROFILE%\.tauri\paperlite.key`. Keep the key and its
+   password safe and out of the repo. If they're lost, installed copies can never update again.
+2. Add GitHub secrets: `gh secret set TAURI_SIGNING_PRIVATE_KEY < %USERPROFILE%\.tauri\paperlite.key`
+   and `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Put the **public** key (`paperlite.key.pub`) in `src-tauri/tauri.conf.json` →
+   `plugins.updater.pubkey`. The release workflow refuses to run until you do.
+
+Each release:
+
+1. Bump `version` in `package.json` and commit.
+2. `git tag vX.Y.Z && git push --tags`. CI builds the installer and creates a **draft** release.
+3. **Publish the draft.** Installed copies only see published releases.
+
 ## License
 
 Not chosen yet.

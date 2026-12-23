@@ -6,5 +6,7 @@ import type { WallpaperState } from "./types";
 const root = document.getElementById("root")!;
 const apply = (s: WallpaperState) => applyState(root, s, convertFileSrc);
 
-invoke<WallpaperState>("wallpaper_init").then(apply);
-listen<WallpaperState>("wallpaper:state", (e) => apply(e.payload));
+// Listen first, then ask for the current state, so no update sent in between is lost.
+listen<WallpaperState>("wallpaper:state", (e) => apply(e.payload))
+  .then(() => invoke<WallpaperState>("wallpaper_init"))
+  .then(apply);

@@ -98,8 +98,9 @@ pub fn run() {
         .expect("error while building tauri application")
         .run(|app, event| {
             if let RunEvent::Exit = event {
-                wallpapers::destroy_all(app);
-                desktop::refresh_desktop();
+                if wallpapers::destroy_all(app) > 0 {
+                    desktop::refresh_desktop();
+                }
             }
         });
 }

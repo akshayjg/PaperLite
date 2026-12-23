@@ -15,7 +15,12 @@ export function probeMedia(src: string, kind: Kind, timeoutMs = 10000): Promise<
       else reject(new Error(message));
     };
     const timer = setTimeout(() => done(false), timeoutMs);
-    el.addEventListener(kind === "video" ? "loadeddata" : "load", () => done(true), { once: true });
+    // A video counts only if a picture decodes: HEVC + AAC without the HEVC extension loads audio only.
+    el.addEventListener(
+      kind === "video" ? "loadeddata" : "load",
+      () => done(!(el instanceof HTMLVideoElement) || el.videoWidth > 0),
+      { once: true },
+    );
     el.addEventListener("error", () => done(false), { once: true });
     if (el instanceof HTMLVideoElement) {
       el.muted = true;

@@ -33,8 +33,9 @@ async fn check(app: &AppHandle) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     // The installer replaces the exe, so leave a clean desktop first.
-    wallpapers::destroy_all(app);
-    desktop::refresh_desktop();
+    if wallpapers::destroy_all(app) > 0 {
+        desktop::refresh_desktop();
+    }
     if let Err(e) = update.download_and_install(|_, _| {}, || {}).await {
         wallpapers::refresh(app); // put the wallpaper back if the update failed
         return Err(e.into());

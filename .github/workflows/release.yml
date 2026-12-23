@@ -20,6 +20,13 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+      - name: Refuse to release with the placeholder updater key
+        shell: pwsh
+        run: |
+          if (Select-String -Quiet -Path src-tauri/tauri.conf.json -Pattern REPLACE_WITH_OWNER_PUBLIC_KEY) {
+            Write-Error "Set plugins.updater.pubkey in src-tauri/tauri.conf.json first (see README > Releasing)."
+            exit 1
+          }
       - run: npm ci
       - run: npm run test:all
       - uses: tauri-apps/tauri-action@v0

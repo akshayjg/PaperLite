@@ -18,8 +18,17 @@ describe("probeMedia", () => {
   it("video resolves once a frame decodes", async () => {
     const created = captureCreated();
     const p = probeMedia("asset://a.mp4", "video");
+    Object.defineProperty(created(), "videoWidth", { value: 1920 });
     created().dispatchEvent(new Event("loadeddata"));
     await expect(p).resolves.toBeUndefined();
+  });
+
+  // Review fix 5: e.g. HEVC + AAC without the HEVC extension loads the audio only.
+  it("video with no decodable picture (videoWidth 0) rejects", async () => {
+    const created = captureCreated();
+    const p = probeMedia("asset://hevc.mp4", "video");
+    created().dispatchEvent(new Event("loadeddata"));
+    await expect(p).rejects.toThrow(VIDEO_ERROR);
   });
 
   it("video rejects with the codec message on error", async () => {

@@ -102,9 +102,10 @@ pub fn attach(child: isize, monitor: Rect) -> Result<(), String> {
 }
 
 /// `background_type` is HKCU\...\Explorer\Wallpapers\BackgroundType: 0 picture, 1 solid colour,
-/// 2 slideshow, 3 Spotlight. Only a fixed picture is safe to re-apply unchanged.
-pub fn should_reapply_wallpaper(background_type: Option<u32>, wallpaper_path: &str) -> bool {
-    matches!(background_type, None | Some(0)) && !wallpaper_path.is_empty()
+/// 2 slideshow, 3 Spotlight. Only a fixed picture that still exists is safe to re-apply unchanged
+/// (Windows shows a cached copy of a deleted one; re-applying it would blank the desktop).
+pub fn should_reapply_wallpaper(background_type: Option<u32>, wallpaper_path: &str, file_exists: bool) -> bool {
+    matches!(background_type, None | Some(0)) && !wallpaper_path.is_empty() && file_exists
 }
 
 fn background_type() -> Option<u32> {
@@ -147,7 +148,7 @@ pub fn refresh_desktop() {
         let got = SystemParametersInfoW(SPI_GETDESKWALLPAPER, buf.len() as u32, Some(buf.as_mut_ptr() as *mut _), SYSTEM_PARAMETERS_INFO_UPDATE_FLAGS(0));
         let len = buf.iter().position(|&c| c == 0).unwrap_or(0);
         let path = String::from_utf16_lossy(&buf[..len]);
-        if got.is_ok() && should_reapply_wallpaper(background_type(), &path) {
+        if got.is_ok() && should_reapply_wallpaper(background_type(), &path, std::path::Path::new(&path).is_file()) {
             let _ = SystemParametersInfoW(SPI_SETDESKWALLPAPER, 0, Some(buf.as_mut_ptr() as *mut _), SPIF_SENDCHANGE);
         }
     }
@@ -163,12 +164,19 @@ mod tests {
 
     #[test]
     fn reapply_only_for_a_fixed_picture() {
-        assert!(should_reapply_wallpaper(Some(0), "C:\\w.jpg"));
-        assert!(should_reapply_wallpaper(None, "C:\\w.jpg"));
-        assert!(!should_reapply_wallpaper(Some(0), ""));
-        assert!(!should_reapply_wallpaper(Some(1), "C:\\w.jpg")); // solid colour
-        assert!(!should_reapply_wallpaper(Some(2), "C:\\w.jpg")); // slideshow
-        assert!(!should_reapply_wallpaper(Some(3), "C:\\w.jpg")); // Spotlight
+        assert!(should_reapply_wallpaper(Some(0), "C:\\w.jpg", true));
+        assert!(should_reapply_wallpaper(None, "C:\\w.jpg", true));
+        assert!(!should_reapply_wallpaper(Some(0), "", true));
+        assert!(!should_reapply_wallpaper(Some(1), "C:\\w.jpg", true)); // solid colour
+        assert!(!should_reapply_wallpaper(Some(2), "C:\\w.jpg", true)); // slideshow
+        assert!(!should_reapply_wallpaper(Some(3), "C:\\w.jpg", true)); // Spotlight
+    }
+
+    // Review fix 1: Windows keeps a cached copy; re-applying a deleted picture would blank the desktop.
+    #[test]
+    fn never_reapply_a_missing_picture() {
+        assert!(!should_reapply_wallpaper(Some(0), "C:\\gone.jpg", false));
+        assert!(!should_reapply_wallpaper(None, "C:\\gone.jpg", false));
     }
 
     #[test]
