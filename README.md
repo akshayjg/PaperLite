@@ -53,10 +53,11 @@ Release builds sign the update files, so set `TAURI_SIGNING_PRIVATE_KEY` and
 
 One-time setup:
 
-1. `npm run tauri signer generate -- -w %USERPROFILE%\.tauri\paperlite.key`. Keep the key and its
+1. `npx tauri signer generate -w "$env:USERPROFILE\.tauri\paperlite.key"` (PowerShell; `npm run tauri -- …`
+   fails there because PowerShell swallows the `--`). Keep the key and its
    password safe and out of the repo. If they're lost, installed copies can never update again.
-2. Add GitHub secrets: `gh secret set TAURI_SIGNING_PRIVATE_KEY < %USERPROFILE%\.tauri\paperlite.key`
-   and `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+2. Add GitHub secrets: `Get-Content -Raw "$env:USERPROFILE\.tauri\paperlite.key" | gh secret set TAURI_SIGNING_PRIVATE_KEY`
+   and `gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD` (it prompts for the password).
 3. Put the **public** key (`paperlite.key.pub`) in `src-tauri/tauri.conf.json` →
    `plugins.updater.pubkey`. The release workflow refuses to run until you do.
 
