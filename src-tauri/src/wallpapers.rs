@@ -1,4 +1,4 @@
-use crate::settings::{self, Fit, Kind};
+use crate::settings::{self, Corner, Fit, Kind, WidgetPlace};
 use crate::{desktop, monitors, state::AppState};
 use serde::Serialize;
 use std::sync::Mutex;
@@ -26,11 +26,15 @@ pub struct WallpaperState {
     pub fit: Fit,
     pub muted: bool,
     pub paused: bool,
+    /// Corner to draw the clock in; None hides it.
+    pub clock: Option<Corner>,
+    pub stats: Option<Corner>,
 }
 
 pub fn state_for(s: &AppState, index: usize) -> WallpaperState {
     let ok = s.error.is_none();
     let primary = s.monitors.get(index).is_some_and(|m| m.primary);
+    let widget = |w: WidgetPlace| (w.enabled && (primary || s.settings.widgets_all_monitors)).then_some(w.corner);
     WallpaperState {
         path: s.settings.wallpaper_path.clone().filter(|_| ok),
         kind: s.settings.kind.filter(|_| ok),
@@ -38,6 +42,8 @@ pub fn state_for(s: &AppState, index: usize) -> WallpaperState {
         // Only the primary monitor plays sound, so audio isn't doubled out of sync.
         muted: s.settings.muted || !primary,
         paused: s.manual_pause || s.paused.get(index) == Some(&true),
+        clock: widget(s.settings.clock),
+        stats: widget(s.settings.stats),
     }
 }
 
@@ -89,7 +95,7 @@ pub fn broadcast(app: &AppHandle) {
     }
 }
 
-/// SPIKE: sends one payload to every current wallpaper window.
+/// Sends one payload to every current wallpaper window.
 pub fn emit_to_current<S: Serialize + Clone>(app: &AppHandle, event: &str, payload: S) {
     for (label, _) in current_windows(app) {
         let _ = app.emit_to(label.as_str(), event, payload.clone());
@@ -199,12 +205,12 @@ mod tests {
 
     use crate::geometry::Rect;
     use crate::monitors::Monitor;
-    use crate::settings::{Fit, Kind, Settings};
+    use crate::settings::{Corner, Fit, Kind, Settings};
 
     fn app_state(muted: bool) -> AppState {
         let r = Rect { left: 0, top: 0, right: 10, bottom: 10 };
         AppState {
-            settings: Settings { wallpaper_path: Some("C:/a.mp4".into()), kind: Some(Kind::Video), fit: Fit::Contain, muted },
+            settings: Settings { wallpaper_path: Some("C:/a.mp4".into()), kind: Some(Kind::Video), fit: Fit::Contain, muted, ..Default::default() },
             error: None,
             monitors: vec![Monitor { rect: r, primary: true }, Monitor { rect: r, primary: false }],
             manual_pause: false,
@@ -256,7 +262,31 @@ mod tests {
     #[test]
     fn wallpaper_state_json_is_camel_case() {
         let v = serde_json::to_value(state_for(&app_state(true), 0)).unwrap();
-        assert_eq!(v, serde_json::json!({"path":"C:/a.mp4","kind":"video","fit":"contain","muted":true,"paused":false}));
+        assert_eq!(v, serde_json::json!({"path":"C:/a.mp4","kind":"video","fit":"contain","muted":true,"paused":false,
+            "clock":"top-right","stats":"bottom-right"}));
+    }
+
+    #[test]
+    fn widgets_only_on_primary_by_default() {
+        let s = app_state(true);
+        assert_eq!((state_for(&s, 0).clock, state_for(&s, 0).stats), (Some(Corner::TopRight), Some(Corner::BottomRight)));
+        assert_eq!((state_for(&s, 1).clock, state_for(&s, 1).stats), (None, None));
+    }
+
+    #[test]
+    fn widgets_on_every_monitor_when_asked() {
+        let mut s = app_state(true);
+        s.settings.widgets_all_monitors = true;
+        assert_eq!(state_for(&s, 1).clock, Some(Corner::TopRight));
+    }
+
+    #[test]
+    fn widget_off_is_hidden_and_corner_follows_setting() {
+        let mut s = app_state(true);
+        s.settings.clock.enabled = false;
+        s.settings.stats.corner = Corner::TopLeft;
+        assert_eq!(state_for(&s, 0).clock, None);
+        assert_eq!(state_for(&s, 0).stats, Some(Corner::TopLeft));
     }
 
     // Review fix 2: only windows of the latest rebuild count; destroyed ones linger briefly.

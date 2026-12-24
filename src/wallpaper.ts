@@ -2,12 +2,15 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { applyState } from "./media";
 import type { WallpaperState } from "./types";
-import { setWidgetsPaused } from "./widgets";
+import { createWidgets, placeWidgets, startWidgets } from "./widgets";
 
 const root = document.getElementById("root")!;
+const widgets = createWidgets();
+const pauseClock = startWidgets(widgets);
 const apply = (s: WallpaperState) => {
   applyState(root, s, convertFileSrc);
-  setWidgetsPaused(s.paused);
+  placeWidgets(widgets, s.clock, s.stats);
+  pauseClock(s.paused || !s.clock);
 };
 
 // No WebView menu on the desktop (inline handlers in wallpaper.html would be blocked by the CSP).

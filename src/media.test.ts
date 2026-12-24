@@ -3,7 +3,7 @@ import { applyState } from "./media";
 import type { WallpaperState } from "./types";
 
 const toSrc = (p: string) => "asset://" + p;
-const base: WallpaperState = { path: "C:/a.mp4", kind: "video", fit: "cover", muted: true, paused: false };
+const base: WallpaperState = { path: "C:/a.mp4", kind: "video", fit: "cover", muted: true, paused: false, clock: null, stats: null };
 
 let root: HTMLElement;
 let play: ReturnType<typeof vi.spyOn>;

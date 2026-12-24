@@ -89,7 +89,7 @@ pub fn run() {
             sysevents::start(move |e| on_sys_event(&handle, e));
             occlusion_win::start(app.handle().clone());
             updater::start(app.handle().clone());
-            stats::start(app.handle().clone()); // SPIKE: widgets
+            stats::start(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

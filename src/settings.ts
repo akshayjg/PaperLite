@@ -4,7 +4,7 @@ import { getCurrentWebview } from "@tauri-apps/api/webview";
 import { disable, enable, isEnabled } from "@tauri-apps/plugin-autostart";
 import { open } from "@tauri-apps/plugin-dialog";
 import { probeMedia } from "./probe";
-import type { AppStatus, Fit, Kind } from "./types";
+import type { AppStatus, Corner, Fit, Kind, WidgetPlace } from "./types";
 
 // Keep in step with VIDEO_EXTS / IMAGE_EXTS in src-tauri/src/settings.rs.
 const EXTENSIONS = ["mp4", "m4v", "webm", "png", "jpg", "jpeg", "webp", "gif"];
@@ -17,6 +17,12 @@ const fit = $<HTMLSelectElement>("fit");
 const muted = $<HTMLInputElement>("muted");
 const autostart = $<HTMLInputElement>("autostart");
 const drop = $("drop");
+const widgetsAll = $<HTMLInputElement>("widgets-all");
+const widgetInputs = (["clock", "stats"] as const).map((w) => ({
+  w,
+  on: $<HTMLInputElement>(`${w}-on`),
+  corner: $<HTMLSelectElement>(`${w}-corner`),
+}));
 
 function showError(message: string | null) {
   errorLine.textContent = message ?? "";
@@ -30,6 +36,12 @@ function render(st: AppStatus) {
   kindLabel.textContent = st.settings.kind ? `(${st.settings.kind})` : "";
   fit.value = st.settings.fit;
   muted.checked = st.settings.muted;
+  for (const { w, on, corner } of widgetInputs) {
+    on.checked = st.settings[w].enabled;
+    corner.value = st.settings[w].corner;
+    corner.disabled = !on.checked;
+  }
+  widgetsAll.checked = st.settings.widgetsAllMonitors;
   showError(st.error);
 }
 
@@ -55,7 +67,8 @@ getCurrentWebview().onDragDropEvent((e) => {
   if (p.type === "drop" && p.paths.length) void apply(p.paths[0]);
 });
 
-async function updateSettings(change: { fit?: Fit; muted?: boolean }) {
+type Change = { fit?: Fit; muted?: boolean; clock?: WidgetPlace; stats?: WidgetPlace; widgetsAllMonitors?: boolean };
+async function updateSettings(change: Change) {
   try {
     render(await invoke<AppStatus>("update_settings", change));
   } catch (e) {
@@ -65,6 +78,12 @@ async function updateSettings(change: { fit?: Fit; muted?: boolean }) {
 
 fit.addEventListener("change", () => updateSettings({ fit: fit.value as Fit }));
 muted.addEventListener("change", () => updateSettings({ muted: muted.checked }));
+for (const { w, on, corner } of widgetInputs) {
+  const send = () => updateSettings({ [w]: { enabled: on.checked, corner: corner.value as Corner } });
+  on.addEventListener("change", send);
+  corner.addEventListener("change", send);
+}
+widgetsAll.addEventListener("change", () => updateSettings({ widgetsAllMonitors: widgetsAll.checked }));
 autostart.addEventListener("change", async () => {
   try {
     await (autostart.checked ? enable() : disable());

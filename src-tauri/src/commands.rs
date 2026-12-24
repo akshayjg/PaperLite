@@ -1,7 +1,7 @@
 //! Commands for the settings window. Async on purpose: sync commands run on the main thread,
 //! and creating wallpaper windows from there can deadlock WebView2 on Windows.
 
-use crate::settings::{self, Fit, Kind, Settings};
+use crate::settings::{self, Fit, Kind, Settings, WidgetPlace};
 use crate::{state::AppState, wallpapers};
 use serde::Serialize;
 use std::path::Path;
@@ -58,8 +58,24 @@ pub async fn set_wallpaper(app: AppHandle, path: String) -> Result<AppStatus, St
 }
 
 #[tauri::command]
-pub async fn update_settings(app: AppHandle, fit: Option<Fit>, muted: Option<bool>) -> Result<AppStatus, String> {
+pub async fn update_settings(
+    app: AppHandle,
+    fit: Option<Fit>,
+    muted: Option<bool>,
+    clock: Option<WidgetPlace>,
+    stats: Option<WidgetPlace>,
+    widgets_all_monitors: Option<bool>,
+) -> Result<AppStatus, String> {
     let st = update(&app, |s| {
+        if let Some(c) = clock {
+            s.settings.clock = c;
+        }
+        if let Some(c) = stats {
+            s.settings.stats = c;
+        }
+        if let Some(a) = widgets_all_monitors {
+            s.settings.widgets_all_monitors = a;
+        }
         if let Some(f) = fit {
             s.settings.fit = f;
         }

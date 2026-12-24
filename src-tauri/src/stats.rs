@@ -1,4 +1,4 @@
-//! SPIKE: once a second, read CPU/RAM/network from Windows and send them to the wallpaper pages.
+//! Once a second, read CPU/RAM/network from Windows and send them to the wallpaper pages.
 
 use crate::{state::AppState, wallpapers};
 use serde::Serialize;
@@ -57,10 +57,11 @@ fn net_bytes() -> (u64, u64) {
     (rx, tx)
 }
 
-fn all_paused(app: &AppHandle) -> bool {
+/// Nobody would see the stats: switched off, or every wallpaper paused.
+fn idle(app: &AppHandle) -> bool {
     let state = app.state::<Mutex<AppState>>();
     let s = state.lock().unwrap();
-    s.manual_pause || (!s.paused.is_empty() && s.paused.iter().all(|&p| p))
+    !s.settings.stats.enabled || s.manual_pause || (!s.paused.is_empty() && s.paused.iter().all(|&p| p))
 }
 
 pub fn start(app: AppHandle) {
@@ -81,7 +82,7 @@ pub fn start(app: AppHandle) {
                 up: tx1.saturating_sub(tx0) as f64 / dt,
             };
             (idle0, total0, rx0, tx0, t0) = (idle1, total1, rx1, tx1, Instant::now());
-            if !all_paused(&app) {
+            if !idle(&app) {
                 wallpapers::emit_to_current(&app, "widgets:stats", stats);
             }
         }

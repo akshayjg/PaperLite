@@ -1,4 +1,4 @@
-/* SPIKE: plain look; real styling comes with themes. */
+/* Plain look; real styling comes with themes. */
 .widgets {
   position: fixed;
   inset: 0;
@@ -7,17 +7,25 @@
   font-family: system-ui, sans-serif;
   text-shadow: 0 1px 3px #000a;
 }
-.widget {
+/* shortcut: fixed margins (bottom clears a bottom taskbar); a top/side taskbar may overlap. Use the work area if users hit it. */
+.corner {
   position: absolute;
-  right: 48px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.corner[data-corner^="top"] { top: 40px; }
+.corner[data-corner^="bottom"] { bottom: 96px; }
+.corner[data-corner$="left"] { left: 48px; align-items: flex-start; }
+.corner[data-corner$="right"] { right: 48px; align-items: flex-end; text-align: right; }
+.widget {
   padding: 12px 16px;
   border-radius: 12px;
   background: #0006;
   backdrop-filter: blur(8px);
 }
-.clock {
-  top: 40px;
-  text-align: right;
+.widget[hidden] {
+  display: none;
 }
 .clock .time {
   font-size: 56px;
@@ -30,11 +38,11 @@
   margin-top: 4px;
 }
 .stats {
-  bottom: 96px; /* clear of the taskbar */
   font-size: 15px;
   display: grid;
   gap: 4px;
   font-variant-numeric: tabular-nums;
+  text-align: left;
 }
 .stats span {
   display: inline-block;

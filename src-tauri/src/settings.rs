@@ -17,6 +17,22 @@ pub enum Fit {
     Fill,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Corner {
+    TopLeft,
+    TopRight,
+    BottomLeft,
+    BottomRight,
+}
+
+/// Whether a widget shows, and in which corner of the screen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WidgetPlace {
+    pub enabled: bool,
+    pub corner: Corner,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Settings {
@@ -24,11 +40,23 @@ pub struct Settings {
     pub kind: Option<Kind>,
     pub fit: Fit,
     pub muted: bool,
+    pub clock: WidgetPlace,
+    pub stats: WidgetPlace,
+    /// Off: widgets only on the main monitor.
+    pub widgets_all_monitors: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { wallpaper_path: None, kind: None, fit: Fit::Cover, muted: true }
+        Self {
+            wallpaper_path: None,
+            kind: None,
+            fit: Fit::Cover,
+            muted: true,
+            clock: WidgetPlace { enabled: true, corner: Corner::TopRight },
+            stats: WidgetPlace { enabled: true, corner: Corner::BottomRight },
+            widgets_all_monitors: false,
+        }
     }
 }
 
@@ -190,8 +218,23 @@ mod tests {
     fn default_settings_json() {
         assert_eq!(
             serde_json::to_value(Settings::default()).unwrap(),
-            serde_json::json!({"wallpaperPath": null, "kind": null, "fit": "cover", "muted": true})
+            serde_json::json!({
+                "wallpaperPath": null, "kind": null, "fit": "cover", "muted": true,
+                "clock": {"enabled": true, "corner": "top-right"},
+                "stats": {"enabled": true, "corner": "bottom-right"},
+                "widgetsAllMonitors": false
+            })
         );
+    }
+
+    // Settings saved before widgets existed keep working and get the widget defaults.
+    #[test]
+    fn old_settings_get_widget_defaults() {
+        let s: Settings = serde_json::from_str(r#"{"wallpaperPath":"C:/a.mp4","kind":"video","fit":"fill","muted":false}"#).unwrap();
+        assert_eq!(s.clock, Settings::default().clock);
+        assert_eq!(s.stats, Settings::default().stats);
+        assert!(!s.widgets_all_monitors);
+        assert_eq!(s.fit, Fit::Fill);
     }
 
     #[test]

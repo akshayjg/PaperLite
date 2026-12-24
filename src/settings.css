@@ -41,6 +41,16 @@ h1 {
 .error {
   color: #dc2626;
 }
+h2 {
+  font-size: 17px;
+  margin: 24px 0 0;
+}
+.row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  max-width: 320px;
+}
 .options {
   display: grid;
   gap: 12px;
