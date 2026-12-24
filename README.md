@@ -69,4 +69,4 @@ Each release:
 
 ## License
 
-Not chosen yet.
+[MIT](LICENSE)
